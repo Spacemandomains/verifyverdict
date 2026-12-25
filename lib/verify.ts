@@ -165,6 +165,104 @@ export async function catalogCheck(url: URL): Promise<CatalogResult> {
   return out;
 }
 
+export type DiscoverySource = "request_body" | "well_known_x402" | "bazaar_catalog" | "llms_txt" | "skill_md" | "none";
+export interface DiscoveredEndpoint { url: URL; source: DiscoverySource; note: string | null; candidatesConsidered: number }
+
+async function fetchText(url: string, timeoutMs = 10000): Promise<string | null> {
+  try {
+    const res = await fetch(url, { headers: { Accept: "application/json, text/plain, */*" }, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) return null;
+    return (await res.text()).slice(0, 200_000);
+  } catch { return null; }
+}
+
+function sameHostUrls(raw: unknown[], host: string): URL[] {
+  const out: URL[] = []; const seen = new Set<string>();
+  for (const item of raw) {
+    const s = typeof item === "string" ? item
+      : item && typeof item === "object" ? String((item as Record<string, unknown>).url ?? (item as Record<string, unknown>).resource ?? "") : "";
+    if (!s) continue;
+    try {
+      const u = new URL(s, `https://${host}/`);
+      if (u.protocol !== "https:" || u.hostname.toLowerCase() !== host) continue;
+      const key = u.toString().replace(/\/$/, "");
+      if (seen.has(key)) continue;
+      seen.add(key); out.push(u);
+    } catch { /* skip unparseable candidate */ }
+  }
+  return out;
+}
+
+/** Probe up to `cap` candidates unpaid; return cheapest live-402, else first. */
+async function pickCandidate(candidates: URL[], source: DiscoverySource, note: string | null): Promise<DiscoveredEndpoint | null> {
+  if (!candidates.length) return null;
+  let best: { url: URL; price: number } | null = null;
+  for (const url of candidates.slice(0, 5)) {
+    try { await assertPublicHttpsUrl(url.toString()); } catch { continue; }
+    const probe = await probeTarget(url, {});
+    if (probe.live402 && probe.option && Number.isFinite(probe.option.priceUsd)) {
+      if (!best || probe.option.priceUsd < best.price) best = { url, price: probe.option.priceUsd };
+    }
+  }
+  return { url: best?.url ?? candidates[0], source, note, candidatesConsidered: candidates.length };
+}
+
+/**
+ * Find a real x402 endpoint to examine for a badge host, in order:
+ * request body url/endpoint, /.well-known/x402 manifest, Bazaar catalog
+ * resources for the host, then llms.txt / skill.md endpoint mentions.
+ * The homepage itself is never treated as the examined endpoint.
+ */
+export async function discoverHostEndpoint(host: string, bodyUrl: string | null): Promise<DiscoveredEndpoint> {
+  let mismatchNote: string | null = null;
+  if (bodyUrl) {
+    try {
+      const u = await assertPublicHttpsUrl(bodyUrl);
+      if (u.hostname.toLowerCase() === host)
+        return { url: u, source: "request_body", note: null, candidatesConsidered: 1 };
+      mismatchNote = `request body endpoint host ${u.hostname} does not match badge host ${host}; ignored`;
+    } catch (e) {
+      mismatchNote = `request body endpoint rejected: ${e instanceof Error ? e.message : "invalid"}`;
+    }
+  }
+  const manifestText = await fetchText(`https://${host}/.well-known/x402`);
+  if (manifestText) {
+    try {
+      const j = JSON.parse(manifestText) as Record<string, unknown>;
+      const raw = [...(Array.isArray(j.resources) ? j.resources : []), ...(Array.isArray(j.endpoints) ? j.endpoints : [])];
+      const picked = await pickCandidate(sameHostUrls(raw, host), "well_known_x402", mismatchNote);
+      if (picked) return picked;
+    } catch { /* manifest not JSON; fall through */ }
+  }
+  try {
+    const q = new URLSearchParams({ query: host, limit: "50" });
+    const res = await fetch(`https://api.cdp.coinbase.com/platform/v2/x402/discovery/search?${q}`, {
+      headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000),
+    });
+    if (res.ok) {
+      const data = await res.json() as { resources?: Record<string, unknown>[] };
+      const rows = (data.resources ?? []).map((item) => {
+        const accepts = Array.isArray(item.accepts) ? item.accepts as Record<string, unknown>[] : [];
+        const opt = accepts.find((a) => a.network === BASE_MAINNET) ?? accepts[0];
+        const amt = String(opt?.amount ?? "");
+        return { resource: String(item.resource ?? ""), price: /^\d+$/.test(amt) ? Number(BigInt(amt)) / 1_000_000 : Infinity };
+      }).filter((r) => r.resource).sort((a, b) => a.price - b.price);
+      const picked = await pickCandidate(sameHostUrls(rows.map((r) => r.resource), host), "bazaar_catalog", mismatchNote);
+      if (picked) return picked;
+    }
+  } catch { /* catalog discovery is best-effort */ }
+  for (const [path, source] of [["llms.txt", "llms_txt"], ["skill.md", "skill_md"]] as const) {
+    const text = await fetchText(`https://${host}/${path}`);
+    if (!text) continue;
+    const escaped = host.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const found = [...text.matchAll(new RegExp(`https://${escaped}/[^\\s)"'<>\\]]+`, "g"))].map((m) => m[0].replace(/[.,;]+$/, ""));
+    const apiFirst = found.filter((u) => u.includes("/api/"));
+    const picked = await pickCandidate(sameHostUrls(apiFirst.length ? apiFirst : found, host), source, mismatchNote);
+    if (picked) return picked;
+  }
+  return { url: new URL(`https://${host}/`), source: "none", note: mismatchNote, candidatesConsidered: 0 };
+}
+
 export interface Verdict {
   verdict: "pay" | "caution" | "avoid"; score: number; reasons: string[];
   evidence: Record<string, unknown>; limitations: string[];

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readJson, fail } from "../x402";
 import {
-  assertPublicHttpsUrl, probeTarget, catalogCheck, scoreVerdict,
+  assertPublicHttpsUrl, probeTarget, catalogCheck, scoreVerdict, discoverHostEndpoint,
   SHELF_MEDIAN_USD, PROBE_CAP_USD,
 } from "../verify";
 import { testPurchase } from "../probe-buy";
@@ -135,15 +135,51 @@ export function badgeHandler(tier: BadgeTier, priceUsd: number) {
       return fail("badge persistence is not configured on this deployment; you were not charged");
     try {
       const hostUrl = rawHost.includes("://") ? rawHost.trim() : `https://${rawHost.trim()}`;
-      const url = await assertPublicHttpsUrl(hostUrl);
-      const probe = await probeTarget(url, {});
-      const catalog = await catalogCheck(url);
-      const verdict = scoreVerdict(probe, catalog);
-      const wallet = typeof parsed.body.wallet === "string" ? parsed.body.wallet : probe.option?.payTo ?? null;
-      const badge = await issueBadge(url.hostname, tier, wallet, verdict.evidence);
+      const hostParsed = await assertPublicHttpsUrl(hostUrl);
+      const host = hostParsed.hostname.toLowerCase();
+      const bodyEndpoint = typeof parsed.body.url === "string" && parsed.body.url.trim() ? parsed.body.url.trim()
+        : typeof parsed.body.endpoint === "string" && parsed.body.endpoint.trim() ? parsed.body.endpoint.trim() : null;
+      // Examine a real x402 endpoint for this host, never the homepage:
+      // body url/endpoint, /.well-known/x402, Bazaar catalog, llms.txt/skill.md.
+      const discovered = await discoverHostEndpoint(host, bodyEndpoint);
+      let verdict: { verdict: string; score: number; reasons: string[]; evidence: Record<string, unknown> };
+      let examinedPayTo: string | null = null;
+      if (discovered.source === "none") {
+        verdict = {
+          verdict: "caution", score: 40,
+          reasons: ["no_endpoint_discovered: no x402 endpoint found via request body, /.well-known/x402, Bazaar catalog, llms.txt, or skill.md; homepage response alone is not scored as a failure"],
+          evidence: {
+            target: null, host, probedAt: new Date().toISOString(), live402: false,
+            priceUsd: null, payTo: null, network: null, asset: null,
+            serviceName: null, tags: [], catalogIndexed: false, catalogPriceUsd: null,
+            catalogPayTo: null, priceMatchesCatalog: null,
+            examinedEndpoint: null, discoverySource: "none",
+            discoveryNote: discovered.note, candidatesConsidered: 0,
+          },
+        };
+      } else {
+        const probe = await probeTarget(discovered.url, {});
+        const catalog = await catalogCheck(discovered.url);
+        const scored = scoreVerdict(probe, catalog);
+        examinedPayTo = probe.option?.payTo ?? null;
+        verdict = {
+          ...scored,
+          evidence: {
+            ...scored.evidence,
+            examinedEndpoint: discovered.url.toString(),
+            discoverySource: discovered.source,
+            discoveryNote: discovered.note,
+            candidatesConsidered: discovered.candidatesConsidered,
+          },
+        };
+      }
+      const wallet = typeof parsed.body.wallet === "string" && parsed.body.wallet.trim()
+        ? parsed.body.wallet.trim() : examinedPayTo;
+      const badge = await issueBadge(host, tier, wallet, verdict.evidence);
       return NextResponse.json({
         service: `badge-${tier}`, priceUsd, badge,
         examinationVerdict: verdict.verdict, examinationScore: verdict.score,
+        examinationReasons: verdict.reasons,
         note: "Badge records examination and watch status. It is not rank, not a passing verdict, and not a guarantee. Renew by paying again before expiry.",
       });
     } catch (e) {

@@ -16,7 +16,7 @@ Before your agent pays an x402 seller, verify the seller. Evidence, not reviews.
   Check plus catalog/price/description diagnosis, one named primary
   blocker, 30-day basic badge included.
 - POST /api/badge-basic $1, /api/badge-verified $5, /api/badge-watch $25
-  30-day seller badge tiers. Input { host, wallet? }. Pay to be examined
+  30-day seller badge tiers. Input { host, url?, wallet? } - url names the endpoint to examine; otherwise discovered via /.well-known/x402, Bazaar, llms.txt. Pay to be examined
   and watched, never for rank or a passing verdict. Renew by paying again.
 - GET /api/badge/status?host=example.com - free badge status check.
 - MCP: https://verifyverdict.vercel.app/api/mcp (info tool; paid work
