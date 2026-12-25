@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520">
+<rect width="1200" height="520" fill="#fff7e8"/>
+<circle cx="980" cy="90" r="150" fill="#ffd166"/>
+<circle cx="120" cy="450" r="170" fill="#b8e0d2"/>
+<rect x="90" y="90" width="300" height="340" rx="28" fill="#ffffff" stroke="#173f35" stroke-width="8"/>
+<rect x="810" y="90" width="300" height="340" rx="28" fill="#ffffff" stroke="#173f35" stroke-width="8"/>
+<circle cx="240" cy="200" r="58" fill="#2a9d8f"/><circle cx="960" cy="200" r="58" fill="#e76f51"/>
+<rect x="150" y="300" width="180" height="24" rx="12" fill="#173f35"/><rect x="870" y="300" width="180" height="24" rx="12" fill="#173f35"/>
+<rect x="175" y="345" width="130" height="18" rx="9" fill="#95a5a6"/><rect x="895" y="345" width="130" height="18" rx="9" fill="#95a5a6"/>
+<path d="M390 260 H810" stroke="#173f35" stroke-width="10" stroke-dasharray="18 14"/>
+<circle cx="600" cy="260" r="92" fill="#173f35"/>
+<path d="M552 262 l34 34 l66 -78" fill="none" stroke="#ffd166" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="240" y="480" font-family="Arial" font-size="30" font-weight="700" fill="#173f35" text-anchor="middle">BUYER AGENT</text>
+<text x="960" y="480" font-family="Arial" font-size="30" font-weight="700" fill="#173f35" text-anchor="middle">SELLER AGENT</text>
+</svg>

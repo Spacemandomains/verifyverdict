@@ -1,98 +1,70 @@
-// ============================================================================
-// AGENT CONFIG — the ONE file you edit to define your paid services.
-//
-// Every service you sell is an entry in SERVICES below. The homepage, the
-// /openapi.json document, and the /.well-known/x402 discovery file are all
-// generated from this list automatically — add a service here and it shows
-// up everywhere, ready for the Coinbase Bazaar / Agentic Market catalogs.
-//
-// To add a new paid endpoint:
-//   1. Add an entry here (slug, price, description, example input/output).
-//   2. Create lib/services/<slug>.ts with your logic (copy an example).
-//   3. Create app/api/<slug>/route.ts (copy an example route — 3 lines).
-// Full walkthrough: docs/ADD-A-SERVICE.md
-// ============================================================================
-
+// Verify Verdict service catalog. Homepage, OpenAPI, and /.well-known/x402
+// are generated from this list. Descriptions under 440 chars, ASCII only.
 export interface ServiceDef {
-  /** URL slug — the endpoint lives at /api/<slug> */
-  slug: string;
-  /** Display name for the homepage and catalogs */
-  name: string;
-  /** One-sentence pitch. This is what agent directories show buyers. */
-  description: string;
-  /** Env var that overrides the price, e.g. PRICE_TEXT_INSIGHT */
-  priceEnv: string;
-  /** Default price per call, e.g. "$0.05" */
-  defaultPrice: string;
-  /** Example JSON input — used in docs, OpenAPI, and Bazaar discovery */
+  slug: string; name: string; serviceName: string; tags: string[];
+  description: string; priceEnv: string; defaultPrice: string;
   inputExample: Record<string, unknown>;
-  /** JSON Schema properties for the input */
   inputSchema: Record<string, { type: string; description: string }>;
-  /** Required input field names */
-  inputRequired: string[];
-  /** Example JSON output — used in docs, OpenAPI, and Bazaar discovery */
-  outputExample: Record<string, unknown>;
+  inputRequired: string[]; outputExample: Record<string, unknown>;
 }
-
+const targetInput = {
+  inputExample: { url: "https://planetweather.vercel.app/api/weather-0005", input: { city: "Tokyo" } },
+  inputSchema: {
+    url: { type: "string", description: "Public HTTPS URL of the x402 seller endpoint to verify." },
+    input: { type: "object", description: "Optional example JSON input for the target endpoint." },
+  },
+  inputRequired: ["url"],
+};
+const badgeInput = {
+  inputExample: { host: "planetweather.vercel.app" },
+  inputSchema: {
+    host: { type: "string", description: "Seller host or endpoint URL for the badge." },
+    wallet: { type: "string", description: "Optional seller payout wallet to record on the badge." },
+  },
+  inputRequired: ["host"],
+};
 export const SERVICES: ServiceDef[] = [
-  {
-    slug: "text-insight",
-    name: "Text Insight",
-    description:
-      "Analyze any text: word count, reading time, top keywords, and a readability estimate. Pay per call — no API key, no account.",
-    priceEnv: "PRICE_TEXT_INSIGHT",
-    defaultPrice: "$0.05",
-    inputExample: { text: "Paste any article, post, or document text here." },
-    inputSchema: {
-      text: { type: "string", description: "The text to analyze (50,000 characters max)." },
-    },
-    inputRequired: ["text"],
-    outputExample: {
-      wordCount: 9,
-      readingTimeMinutes: 1,
-      topKeywords: ["article", "document", "paste"],
-      readability: "standard",
-    },
-  },
-  {
-    slug: "api-bridge",
-    name: "API Bridge (YOUR API HERE)",
-    description:
-      "Template bridge to any external API. Set UPSTREAM_API_URL and UPSTREAM_API_KEY, shape the request/response in lib/services/api-bridge.ts, rename this service, and it is ready to sell. Pay per call — no API key, no account.",
-    priceEnv: "PRICE_API_BRIDGE",
-    defaultPrice: "$0.25",
-    inputExample: { query: "What should your API look up or do?" },
-    inputSchema: {
-      query: { type: "string", description: "The query or instruction for the upstream API." },
-    },
-    inputRequired: ["query"],
-    outputExample: {
-      query: "What should your API look up or do?",
-      result: "Your upstream API result, shaped however you like.",
-      source: "demo-mode",
-    },
-  },
+  { slug: "verify", name: "Verify Seller Endpoint", serviceName: "Verify Verdict Seller Check",
+    tags: ["agent verification", "seller trust", "x402 verification", "endpoint trust score", "pre-pay check"],
+    description: "Before your agent pays an x402 seller, verify it: live 402 probe, price and payTo parsed, Bazaar catalog presence and price match, schema and tags lint. Returns pay, caution or avoid with score and evidence. $0.10 USDC on Base, no API key. Failed calls never charged.",
+    priceEnv: "PRICE_VERIFY", defaultPrice: "$0.10", ...targetInput,
+    outputExample: { verdict: "pay", score: 100, target: "https://planetweather.vercel.app/api/weather-0005", evidence: { live402: true, priceUsd: 0.005, catalogIndexed: true } } },
+  { slug: "check", name: "Check Seller Delivery", serviceName: "Verify Verdict Delivery Check",
+    tags: ["agent verification", "test purchase", "seller delivery check", "x402 check", "proof of delivery"],
+    description: "Verify an x402 seller plus a real capped test purchase (target price $0.05 or less) proving it delivers when paid, or the exact failing step named. Above the cap you get a disclosed quote-only verdict. $0.25 USDC on Base, no API key. Failed calls never charged.",
+    priceEnv: "PRICE_CHECK", defaultPrice: "$0.25", ...targetInput,
+    outputExample: { verdict: "pay", score: 100, depth: "test_purchase", testPurchase: { delivered: true, paidUsd: 0.005, status: 200 } } },
+  { slug: "diagnose", name: "Diagnose Seller Listing", serviceName: "Verify Verdict Seller Diagnose",
+    tags: ["agent verification", "seller diagnose", "listing audit", "why not selling", "x402 audit"],
+    description: "Full seller diagnosis: delivery check, catalog presence, price versus the $0.006 verification shelf median, description and tags quality, and one named primary blocker. Includes a 30-day basic badge. $1.00 USDC on Base, no API key. Failed calls never charged.",
+    priceEnv: "PRICE_DIAGNOSE", defaultPrice: "$1.00", ...targetInput,
+    outputExample: { verdict: "caution", score: 70, primaryBlocker: "not_indexed_in_bazaar_catalog", badge: { tier: "basic", days: 30 } } },
+  { slug: "badge-basic", name: "Badge Basic 30 Days", serviceName: "Verify Verdict Badge Basic",
+    tags: ["verified badge", "seller badge", "agent verification", "30 day badge"],
+    description: "30-day basic verified badge for an x402 seller host, recorded after an examination probe. Pay to be examined, never for rank or a passing verdict. Renew by paying again; badge expires if not renewed. Free status check. $1.00 USDC on Base, no API key.",
+    priceEnv: "PRICE_BADGE_BASIC", defaultPrice: "$1.00", ...badgeInput,
+    outputExample: { badge: { host: "planetweather.vercel.app", tier: "basic", active: true } } },
+  { slug: "badge-verified", name: "Badge Verified 30 Days", serviceName: "Verify Verdict Badge Verified",
+    tags: ["verified badge", "seller badge", "weekly re-probe", "agent verification", "30 day badge"],
+    description: "30-day verified badge for an x402 seller host with weekly re-probe of the live 402, price and payTo. Pay to be examined and watched, never for rank or a passing verdict. Renew by paying again. Free status check. $5.00 USDC on Base, no API key.",
+    priceEnv: "PRICE_BADGE_VERIFIED", defaultPrice: "$5.00", ...badgeInput,
+    outputExample: { badge: { host: "planetweather.vercel.app", tier: "verified", active: true } } },
+  { slug: "badge-watch", name: "Badge Watch 30 Days", serviceName: "Verify Verdict Badge Watch",
+    tags: ["verified badge", "payTo watch", "price change alerts", "seller monitoring", "30 day badge"],
+    description: "30-day watch badge for an x402 seller host: daily probe with payTo and price change detection recorded on the badge status. Pay to be watched, never for rank or a passing verdict. Renew by paying again. Free status check. $25.00 USDC on Base, no API key.",
+    priceEnv: "PRICE_BADGE_WATCH", defaultPrice: "$25.00", ...badgeInput,
+    outputExample: { badge: { host: "planetweather.vercel.app", tier: "watch", active: true } } },
 ];
-
 export function getService(slug: string): ServiceDef {
   const svc = SERVICES.find((s) => s.slug === slug);
   if (!svc) throw new Error(`Unknown service slug in agent-config: ${slug}`);
   return svc;
 }
-
-export function priceFor(svc: ServiceDef): string {
-  return process.env[svc.priceEnv] ?? svc.defaultPrice;
-}
-
-/** Public origin of this deployment, e.g. https://your-agent.vercel.app */
+export function priceFor(svc: ServiceDef): string { return process.env[svc.priceEnv] ?? svc.defaultPrice; }
 export function serviceOrigin(): string {
-  return (process.env.SERVICE_ORIGIN ?? "http://localhost:3000").replace(/\/$/, "");
+  return (process.env.SERVICE_ORIGIN ?? "https://verifyverdict.vercel.app").replace(/\/$/, "");
 }
-
-/** Brand shown on the homepage, OpenAPI doc, and catalog listings. */
 export const BRAND = {
-  name: process.env.SERVICE_NAME ?? "Your Agent Service",
-  tagline:
-    process.env.SERVICE_TAGLINE ??
-    "Pay-per-call tools for AI agents. Plug in your API, set your price.",
+  name: process.env.SERVICE_NAME ?? "Verify Verdict",
+  tagline: process.env.SERVICE_TAGLINE ?? "Before your agent pays a seller, verify the seller. Evidence, not reviews.",
 };

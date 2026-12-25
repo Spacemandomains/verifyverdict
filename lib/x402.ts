@@ -82,6 +82,8 @@ function routesFor(svc: ServiceDef) {
         network,
       },
       description: svc.description,
+      serviceName: svc.serviceName,
+      tags: svc.tags,
       mimeType: "application/json",
       extensions: declareDiscoveryExtension({
         input: svc.inputExample,
