@@ -15,8 +15,12 @@ async function parseTarget(request: NextRequest): Promise<{ error: NextResponse 
   const rawUrl = parsed.body.url;
   if (typeof rawUrl !== "string" || !rawUrl.trim())
     return { error: NextResponse.json({ error: "Missing required field: url" }, { status: 400 }) };
-  const input = parsed.body.input && typeof parsed.body.input === "object" && !Array.isArray(parsed.body.input)
-    ? parsed.body.input as Record<string, unknown> : {};
+  let input: Record<string, unknown> = {};
+  if (parsed.body.input && typeof parsed.body.input === "object" && !Array.isArray(parsed.body.input))
+    input = parsed.body.input as Record<string, unknown>;
+  else if (typeof parsed.body.inputJson === "string" && parsed.body.inputJson.trim()) {
+    try { const j = JSON.parse(parsed.body.inputJson); if (j && typeof j === "object" && !Array.isArray(j)) input = j; } catch { /* ignore bad inputJson */ }
+  }
   try {
     const url = await assertPublicHttpsUrl(rawUrl.trim());
     return { url, input };

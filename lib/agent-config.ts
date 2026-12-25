@@ -8,10 +8,10 @@ export interface ServiceDef {
   inputRequired: string[]; outputExample: Record<string, unknown>;
 }
 const targetInput = {
-  inputExample: { url: "https://planetweather.vercel.app/api/weather-0005", input: { city: "Tokyo" } },
+  inputExample: { url: "https://planetweather.vercel.app/api/weather-0005", inputJson: "{\"city\":\"Tokyo\"}" },
   inputSchema: {
     url: { type: "string", description: "Public HTTPS URL of the x402 seller endpoint to verify." },
-    input: { type: "object", description: "Optional example JSON input for the target endpoint." },
+    inputJson: { type: "string", description: "Optional example JSON input for the target endpoint, as a JSON string." },
   },
   inputRequired: ["url"],
 };
